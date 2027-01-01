@@ -1,0 +1,20 @@
+name: OaksCinematics
+main: oaks.Cinematics
+version: '1.0.6'
+api-version: '26.3'
+description: Cutscenes for Friendly Oaks
+softdepend: [FriendlyOaksCore]
+commands:
+  cutscene:
+    description: Make, try out and show cutscenes
+    permission: friendlyoaks.cutscene.admin
+    usage: |
+      /cutscene list | info <scene> | check <scene> | reload
+      /cutscene play <scene> [second] | stop [player] | join <scene>
+      /cutscene send <player> <scene> | first-join <scene>|off | forget <player>
+      /cutscene new <scene> | copy <scene> <new>
+      /cutscene camera <scene> | step <scene> | undo <scene>
+      /cutscene mark|unmark <scene> start|lookout|frame|end|player
+permissions:
+  friendlyoaks.cutscene.admin:
+    default: op

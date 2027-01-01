@@ -1,0 +1,142 @@
+# The arrival of a new player. /cutscene reload applies changes. Texts are MiniMessage.
+# The scene arrival-dawn takes everything from here and only holds what it changes.
+# The places live in points.yml: /cutscene mark arrival start, lookout, frame or end.
+kind: walk
+
+# Daylight and a clear sky only they see. By day it is the server's own hour; otherwise a nearby one.
+daylight: true
+# Afterwards the sun they see moves to the server's hour at most this many game ticks per second
+# (120 = a full night in about 100 seconds), starting and stopping gently.
+clock-speed: 120
+
+# Players, animals, monsters and dropped items are not shown or heard during the scene.
+hide-creatures: true
+
+# Hides Core's HUD, every bar at the top, the line above the hotbar and Xaero's minimap until the scene ends.
+# Hearts, hotbar and hand are always hidden.
+hide-hud: true
+
+# Chat, advancements and recipes wait until the scene ends, and then arrive. Titles of other plugins are not shown.
+hide-chat: true
+
+# The pause menu, the chat and any other menu close as soon as they open. Sneaking twice in a row skips the scene.
+shut-menus: true
+
+# F5 does not pull the camera back. (Pressed twice it looks the other way: only a mod could prevent that.)
+lock-view: true
+
+# Film bands above and below for the whole scene. They slide away as the camera comes back.
+bars: true
+
+# Every time below "song" is in seconds of the song: 0 = the eyes open at the start.
+wake:
+  # Black screen with one line before the song.
+  line: "<#E8E2D0>Wake up, little acorn.</#E8E2D0>"
+  dark-seconds: 4
+  # How long the eyelids take to open.
+  open-seconds: 1.6
+  # Longest wait for the resource pack before starting anyway.
+  pack-wait-seconds: 90
+  # sound volume pitch ticks-after-the-previous
+  sounds:
+    - minecraft:block.amethyst_block.chime 0.35 0.70 0
+    - minecraft:block.note_block.harp 0.25 0.75 40
+    - minecraft:block.note_block.harp 0.25 1.00 14
+
+song:
+  sound: friendlyoaks:arrival.lookout
+  volume: 0.45
+  # The song rises here and the name appears.
+  rise: 16.1
+  # Seconds the sound takes to be heard after the order. Higher = everything on screen comes later.
+  delay: 0.1
+
+walk:
+  # The camera walks from "start" to the "lookout" on its own, through the steps (/cutscene step arrival).
+  from: 2.9
+  until: 12.6
+  # Their last blocks go straight towards the view of the lookout, so that their body stops facing it.
+  straight: 2.6
+  # How loud their own steps are once they are seen walking.
+  own-steps: 0.6
+  # Blocks the view sways with each step; 0 = floating.
+  bob: 0.03
+  # Blocks to the left of the camera where the otter runs; 0 = no otter, negative = on the right.
+  otter: 0
+  # Before it runs it comes in front of the camera and looks at them: for these seconds, this many blocks away.
+  hello: 1.1
+  # The camera has overtaken it a little before this second.
+  otter-until: 7.8
+  hello-blocks: 3.2
+  # While it leads, the camera turns this share of the way towards it (0 to 1) and goes down these blocks.
+  follow: 0.5
+  crouch: 0.5
+  # How loud its steps are; they fade before it is left behind. 0 = none.
+  steps: 1.2
+  # Above 1 a sound is not louder, only less faded by the distance.
+  # Its voice, in this order: sound volume pitch seconds-after-it-stops-to-look (negative = before).
+  voice:
+    - minecraft:entity.fox.sniff 2 1.5 -0.6
+    - minecraft:entity.fox.ambient 2 1.7 0.35
+    - minecraft:entity.fox.ambient 2 1.9 1.1
+    - minecraft:entity.fox.ambient 1.5 1.8 3.6
+  # The studio's own white lettering, from the pack. Off, or for those without the pack: the two texts below.
+  logo: true
+  studio: "<#E8E2D0>Okereke Studio</#E8E2D0>"
+  presents: "<#A8A398>Presents</#A8A398>"
+  credit-at: 4.5
+  credit-seconds: 2
+
+lookout:
+  # The view is fully open at "open", drifts until "close" and comes back to their eyes.
+  open: 15.5
+  close: 26
+  back-seconds: 3.5
+  # With a point "frame" (/cutscene mark arrival frame) the camera goes around the player and is exactly there when the
+  # song rises. Then "open", back, up, side and pitch are not used, and these are:
+  # Blocks it swings above the straight way, degrees it goes on turning and blocks it comes closer until "close".
+  lift: 2
+  turn: 3
+  closer: 1
+  # The camera leaves their eyes at "leave-at", while they are still walking, drops back in "leave-seconds" and goes along
+  # with them: blocks behind, degrees to the side and blocks above. At "pan-at" it starts going around to the frame.
+  leave-at: 7.4
+  leave-seconds: 3
+  behind: 3.5
+  aside: 27
+  above: 1.5
+  pan-at: 11.8
+  # Where it leaves their eyes, in degrees round from straight behind them. Well to the side they come into the picture
+  # from its edge; at 0 they would pop up right in front of the camera.
+  leave: 125
+  # The player's head: looks down on arrival (degrees) and slowly up to the town, there as the song rises.
+  head-from: 26
+  head-to: 2
+  head-seconds: 4
+  # Blocks the camera moves away from the lookout. It comes closer by itself if something is in the way.
+  back: 9
+  up: 4
+  side: 2.5
+  pitch: 10
+  # The white logo, from the pack. Off, or for those without the pack: the name in text.
+  logo: true
+  name: "<#F3C93F>Friendly Oaks</#F3C93F>"
+  # How long the name stays, at most.
+  name-seconds: 8.4
+  tagline: "<#8FD16A>Grow roots. Earn your legend.</#8FD16A>"
+
+# Only with a last place (/cutscene mark arrival end: where you stand, with your view). The picture goes black at
+# lookout.close, they pass to that place unseen, and the view opens there once its land is loaded.
+# Without it, the camera returns to their eyes at the lookout.
+end:
+  fade-seconds: 2
+  # How long the line stays on the black.
+  line-seconds: 2
+  # The black lasts at least this long, and at most "wait" if the land takes longer.
+  black-seconds: 4
+  wait-seconds: 10
+  # The sun passes to the server's hour during the black.
+  real-hour: true
+  open-seconds: 2
+  # The look rises this many degrees as the view opens, and stops at the marked one.
+  look-rise: 8

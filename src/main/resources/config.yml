@@ -1,0 +1,2 @@
+# Scene new players see first, by the name of its folder; "" = none. /cutscene first-join sets it.
+first-join: ""

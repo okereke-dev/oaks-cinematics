@@ -1,0 +1,70 @@
+# /cutscene reload applies changes, /cutscene check tells what is missing. Texts are MiniMessage; <player> is their name.
+# The camera points live in points.yml: stand where the camera should be, looking the way it should, and use
+# /cutscene camera <scene>; /cutscene undo <scene> takes the last one away. They are numbered from 1.
+kind: shots
+
+# Only the first time it is shown to a player by another plugin or with /cutscene send. /cutscene play always shows it.
+once: false
+
+# Without "shots": one shot through every point that lasts this long.
+seconds: 10
+
+# One after the other. A shot goes through its points without stopping; with a single point the camera stays still.
+# ease: both (starts and stops gently), in, out or none.
+# look: "x y z" keeps the camera turned to that place, whatever the points say.
+# fade: seconds of black between the shot before and this one; without it, a straight cut.
+#shots:
+#  - seconds: 6
+#    points: [1, 2, 3]
+#  - seconds: 5
+#    points: [4, 5]
+#    look: "100 70 -20"
+#    fade: 1
+
+# What appears or sounds, by the second of the scene. Logos from the pack: studio, name.
+#cues:
+#  - at: 1
+#    title: "<#F3C93F>Friendly Oaks</#F3C93F>"
+#    subtitle: "<#E8E2D0>A line below</#E8E2D0>"
+#    in: 0.8
+#    stay: 3
+#    out: 0.8
+#  - at: 6
+#    logo: name
+#  - at: 2
+#    sound: minecraft:block.bell.use 0.6 1.0
+
+# Plays from the start of the picture to its end.
+#song:
+#  sound: friendlyoaks:arrival.lookout
+#  volume: 0.45
+
+# What is kept away while it lasts.
+daylight: false
+hide-creatures: false
+hide-hud: true
+hide-chat: true
+shut-menus: true
+lock-view: true
+# Film bands above and below. Without them the picture cuts to and from black instead of fading.
+bars: true
+
+wake:
+  # Black before the picture, with this line if there is one.
+  line: ""
+  dark-seconds: 0.5
+  # How the picture opens: fade, or eyes for eyelids.
+  style: fade
+  open-seconds: 1
+  pack-wait-seconds: 5
+  sounds: []
+
+# After the last shot: black, and then the player where they were, or at the place marked with /cutscene mark <scene> end.
+end:
+  line: ""
+  fade-seconds: 1
+  black-seconds: 1
+  wait-seconds: 10
+  open-seconds: 1
+  look-rise: 0
+  real-hour: true
