@@ -1,0 +1,25 @@
+# The arrival with another song: only what differs from the scene arrival. /cutscene reload applies changes.
+# The song enters with force at 12.0, while the camera goes around, and the frame and the name land on the beat at 14.
+extends: arrival
+
+song:
+  sound: friendlyoaks:arrival.dawn
+  volume: 0.4
+  rise: 14.0
+
+walk:
+  from: 2.7
+  until: 10.9
+  otter-until: 6.9
+  credit-at: 3.8
+
+lookout:
+  # Only without a point "frame".
+  open: 13.5
+  # The camera stays out for as long as the song has strength and comes back with its last notes.
+  close: 28.3
+  leave-at: 6.4
+  pan-at: 10.1
+  back-seconds: 4
+  turn: 4
+  closer: 1.4
