@@ -26,6 +26,8 @@ public final class Cinematics extends JavaPlugin {
     private Act act;
     /** Which update.jar the code in use was looked up in: 0 = there was none. */
     private long from;
+    /** Why the last update.jar is not in use; null = nothing to say. */
+    private String refused;
 
     @Override public void onEnable() {
         if (!"25566".equals(System.getenv("FO_PUERTO_JAVA")) || getServer().getPort() != 25566) {
@@ -43,6 +45,7 @@ public final class Cinematics extends JavaPlugin {
     }
 
     private void start() {
+        refused = null;
         Act next = null;
         File update = new File(getDataFolder(), "update.jar");
         long stamp = update.exists() ? update.lastModified() * 31 + update.length() : 0;
@@ -58,7 +61,8 @@ public final class Cinematics extends JavaPlugin {
                     getLogger().info("Scene code " + code.version() + " from update.jar.");
                 }
             } catch (IOException | ReflectiveOperationException | RuntimeException | LinkageError e) {
-                getLogger().log(java.util.logging.Level.WARNING, "update.jar does not load; the code in use stays.", e);
+                refused = "update.jar does not load; the code in use stays. The log says why.";
+                getLogger().log(java.util.logging.Level.WARNING, refused, e);
                 if (act != null) {
                     // Their scenes are read again all the same.
                     act.load();
@@ -72,11 +76,16 @@ public final class Cinematics extends JavaPlugin {
             next.load();
         } catch (RuntimeException | LinkageError e) {
             if (act == null) throw e;
-            getLogger().log(java.util.logging.Level.WARNING, "The new code does not start; the code in use stays.", e);
+            refused = "The new code does not start; the code in use stays. The log says why.";
+            getLogger().log(java.util.logging.Level.WARNING, refused, e);
             act.load();
             return;
         }
-        if (act != null) act.close();
+        if (act != null) try {
+            act.close();
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().log(java.util.logging.Level.WARNING, "The old code did not end cleanly.", e);
+        }
         from = stamp;
         act = next;
         act.open();
@@ -106,8 +115,14 @@ public final class Cinematics extends JavaPlugin {
     }
 
     @Override public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        if (act == null) return false;
-        if (args.length == 1 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("friendlyoaks.cutscene.admin")) start();
+        if (act == null) {
+            sender.sendMessage("Cutscenes are still loading.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("friendlyoaks.cutscene.admin")) {
+            start();
+            if (refused != null) sender.sendMessage(refused);
+        }
         return act.command(sender, args);
     }
 

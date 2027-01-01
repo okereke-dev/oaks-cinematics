@@ -1,6 +1,6 @@
 name: OaksCinematics
 main: oaks.Cinematics
-version: '1.0.2'
+version: '1.0.3'
 api-version: '26.3'
 description: Cutscenes for Friendly Oaks
 softdepend: [FriendlyOaksCore]

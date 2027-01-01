@@ -137,6 +137,8 @@ final class Scene {
                 for (int i = 1; i < marks.size(); i++) way += Route.flat(marks.get(i - 1), marks.get(i));
                 if (way < Route.MIN / 2.0 || way > Route.MAX * 2) wrong.add("the walk through its steps must be " + (int) (Route.MIN / 2.0) + " to " + (int) (Route.MAX * 2) + " blocks long on the map; it is " + Math.round(way));
             }
+            double straight = set.getDouble("walk.straight", 2.6);
+            if (!(straight >= 0 && straight <= 20)) wrong.add("walk.straight must be 0 to 20");
             double from = set.getDouble("walk.from", 1.5), until = set.getDouble("walk.until", 10.5), rise = set.getDouble("song.rise", 16);
             ends = set.getDouble("lookout.close", 26);
             if (!(from < until && until < rise && rise < ends && ends < 3600)) wrong.add("the times must go up: walk.from, walk.until, song.rise, lookout.close");

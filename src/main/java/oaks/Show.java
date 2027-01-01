@@ -736,7 +736,7 @@ public final class Show implements Act {
         if (!s.lost) unmark(p);
         saw(p, s);
         s.go(Session.Stage.DUSK);
-        over(s);
+        if (!s.lost) over(s);
     }
 
     /** Out of the camera and back to their own game mode. */
@@ -781,7 +781,7 @@ public final class Show implements Act {
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "Something of " + s.source.id + " stays with " + p.getName(), e);
             }
         }
-        if (s.stage != Session.Stage.DUSK) over(s);
+        if (s.stage != Session.Stage.DUSK && !s.lost) over(s);
     }
 
     /** Where they belong after the scene. If another plugin refuses, again every half second; in the end the next login does it. */
@@ -790,13 +790,16 @@ public final class Show implements Act {
         if (!s.lost) return;
         if (tries == 0 || !plugin.isEnabled()) {
             plugin.getLogger().warning("Another plugin keeps " + p.getName() + " from the end of " + s.source.id + "; the next login tries again");
+            over(s);
             return;
         }
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             Session now = of(p);
             if (!p.isOnline() || p.isDead() || now != null && now != s) return;
             back(p, s, to, tries - 1);
-            if (!s.lost) unmark(p);
+            if (s.lost) return;
+            unmark(p);
+            over(s);
         }, 10);
     }
 
