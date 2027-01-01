@@ -281,19 +281,24 @@ public final class Show implements Act {
         // Left halfway, or the server stopped: give back what was theirs.
         String stage = data.get(stageKey, PersistentDataType.STRING), scene = data.get(sceneKey, PersistentDataType.STRING), back = data.get(safeKey, PersistentDataType.STRING);
         restore(p);
-        unmark(p);
-        if (wanted != null) {
-            opening(p, library.get(wanted));
+        if (wanted != null || p.isDead()) {
+            unmark(p);
+            if (wanted != null) opening(p, library.get(wanted));
             return;
         }
-        if (stage == null || p.isDead()) return;
+        if (stage == null) return;
         Scene same = library.get(scene);
         // Before the picture of an arrival began, it starts over. Past that there is nothing left to show.
-        if (same != null && same.walk() && !stage.equals("RIDE") && !stage.equals("HOME") && !stage.equals(RETURN) && doors.at.containsKey(scene) && p.teleport(same.point("start"))) opening(p, same);
-        else {
-            Location to = place(back);
-            if (to != null) p.teleport(to);
+        if (same != null && same.walk() && !stage.equals("RIDE") && !stage.equals("HOME") && !stage.equals(RETURN) && doors.at.containsKey(scene) && p.teleport(same.point("start"))) {
+            unmark(p);
+            opening(p, same);
+            return;
         }
+        // Without its world the place stays noted for another login.
+        Location to = place(back);
+        if (to == null) return;
+        if (p.teleport(to)) unmark(p);
+        else again(p, null, to, 10);
     }
 
     private void opening(Player p, Scene scene) {
@@ -827,7 +832,7 @@ public final class Show implements Act {
     private void again(Player p, Session s, Location to, int tries) {
         UUID id = p.getUniqueId();
         if (tries == 0 || !plugin.isEnabled()) {
-            returns.remove(id);
+            // The place itself stays known: no other scene may take the wrong one for theirs.
             plugin.getLogger().warning("Another plugin keeps " + p.getName() + " from the end of their scene; the next login tries again");
             if (s != null) over(s);
             return;
@@ -837,6 +842,12 @@ public final class Show implements Act {
             if (p.isDead() || p.teleport(to)) settled(p, s);
             else again(p, s, to, tries - 1);
         }, 10)));
+    }
+
+    /** Somewhere else by now: nobody has to bring them back from the scene any more. */
+    private void moved(Player p) {
+        Return due = returns.get(p.getUniqueId());
+        if (due != null) settled(p, due.of);
     }
 
     private void settled(Player p, Session s) {
@@ -981,7 +992,9 @@ public final class Show implements Act {
     }
 
     @EventHandler public void death(PlayerDeathEvent e) {
-        if (of(e.getEntity()) != null) end(e.getEntity());
+        Player p = e.getEntity();
+        if (of(p) != null) end(p);
+        moved(p);
     }
 
     /** A travel of their own ends the scene; inside the shot nothing may move them but the camera: whoever tries is told no. */
@@ -994,9 +1007,10 @@ public final class Show implements Act {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void travelled(PlayerTeleportEvent e) {
+        if (e.getFrom().getWorld() == e.getTo().getWorld() && e.getFrom().distanceSquared(e.getTo()) < 16) return;
+        moved(e.getPlayer());
         Session s = of(e.getPlayer());
         if (s == null || s.moving || s.mode != null) return;
-        if (e.getFrom().getWorld() == e.getTo().getWorld() && e.getFrom().distanceSquared(e.getTo()) < 16) return;
         plugin.getServer().getScheduler().runTask(plugin, () -> end(e.getPlayer()));
     }
 
