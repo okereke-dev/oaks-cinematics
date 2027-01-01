@@ -149,6 +149,9 @@ final class Scene {
             if (!shots.isEmpty()) ends = shots.getLast().until();
             Shots.check(this, ends, wrong);
         }
+        // Slower, and the sky would not reach the server's hour in time: that one goes on as well.
+        double clock = set.getDouble("clock-speed", 120);
+        if (!(clock >= 60 && clock <= 24000)) wrong.add("clock-speed must be 60 to 24000");
         String song = set.getString("song.sound", "");
         if (!song.isEmpty()) Sounds.check(song, "song", wrong);
         return wrong;

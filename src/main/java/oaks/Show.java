@@ -52,7 +52,14 @@ public final class Show implements Act {
     private volatile Doors doors = new Doors(Map.of(), "");
     /** What plays for whom: by the time it must stop, the scene may have another song. */
     private final Map<UUID, String> songs = new HashMap<>();
+    /** Whom another plugin kept from the end of their scene: tried again until it works, they leave, or it is given up. */
+    private final Map<UUID, Return> returns = new HashMap<>();
+    /** The stage noted for those the next code takes over in the middle of that. */
+    private static final String RETURN = "RETURN";
     private boolean loaded;
+
+    /** Null session = begun by the code before this one, which has told whoever waited for it. */
+    private record Return(Session of, Location to, BukkitTask task) {}
 
     /** One value, so that a login never sees half of a change. */
     private record Doors(Map<String, Location> at, String first) {}
@@ -76,6 +83,13 @@ public final class Show implements Act {
         // A Cinematics from before 1.0.2 does not do it.
         if (!loaded) load();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        for (Player p : plugin.getServer().getOnlinePlayers()) {
+            var data = p.getPersistentDataContainer();
+            if (!RETURN.equals(data.get(stageKey, PersistentDataType.STRING))) continue;
+            data.set(stageKey, PersistentDataType.STRING, Session.Stage.HOME.name());
+            Location to = place(data.get(safeKey, PersistentDataType.STRING));
+            if (to != null) again(p, null, to, 10);
+        }
     }
 
     @Override public void close() {
@@ -83,6 +97,14 @@ public final class Show implements Act {
             Player p = plugin.getServer().getPlayer(id);
             if (p != null) end(p);
         }
+        // Nothing of this code may move them from here on: the next one goes on with it.
+        returns.forEach((id, r) -> {
+            r.task.cancel();
+            Player p = plugin.getServer().getPlayer(id);
+            if (p != null && plugin.isEnabled()) p.getPersistentDataContainer().set(stageKey, PersistentDataType.STRING, RETURN);
+            if (r.of != null) over(r.of);
+        });
+        returns.clear();
         if (loop != null) loop.cancel();
         HandlerList.unregisterAll(this);
     }
@@ -152,6 +174,12 @@ public final class Show implements Act {
             end(p);
         }
         if (p.isDead() || !p.isOnline()) return p.getName() + " is not alive";
+        // First back from the scene before, or this one would take the wrong place for theirs.
+        Return due = returns.get(p.getUniqueId());
+        if (due != null) {
+            if (!p.teleport(due.to)) return "another plugin still keeps " + p.getName() + " from the end of the scene before";
+            settled(p, due.of);
+        }
         Location end = scene.point("end"), was = p.getLocation();
         Session s;
         if (scene.walk()) {
@@ -261,7 +289,7 @@ public final class Show implements Act {
         if (stage == null || p.isDead()) return;
         Scene same = library.get(scene);
         // Before the picture of an arrival began, it starts over. Past that there is nothing left to show.
-        if (same != null && same.walk() && !stage.equals("RIDE") && !stage.equals("HOME") && doors.at.containsKey(scene) && p.teleport(same.point("start"))) opening(p, same);
+        if (same != null && same.walk() && !stage.equals("RIDE") && !stage.equals("HOME") && !stage.equals(RETURN) && doors.at.containsKey(scene) && p.teleport(same.point("start"))) opening(p, same);
         else {
             Location to = place(back);
             if (to != null) p.teleport(to);
@@ -302,12 +330,16 @@ public final class Show implements Act {
         Player p = e.getPlayer();
         songs.remove(p.getUniqueId());
         Session s = of(p);
-        if (s == null) return;
-        Session.Stage stage = s.stage;
-        // Whatever was to follow needs them here.
-        s.after = null;
-        end(p);
-        if (stage != Session.Stage.DUSK) mark(p, s);
+        if (s != null) {
+            Session.Stage stage = s.stage;
+            // Whatever was to follow needs them here.
+            s.after = null;
+            end(p);
+            if (stage != Session.Stage.DUSK) mark(p, s);
+        }
+        // What is noted with them stays, for the next login.
+        Return due = returns.remove(p.getUniqueId());
+        if (due != null) due.task.cancel();
     }
 
     /** Survival back after a crash in the middle of the lookout shot. */
@@ -562,7 +594,9 @@ public final class Show implements Act {
         p.leaveVehicle();
         p.closeInventory();
         s.mode = p.getGameMode();
-        p.getPersistentDataContainer().set(modeKey, PersistentDataType.STRING, s.mode.name());
+        // Still a spectator because another plugin refused to give their own mode back: that one is theirs, not this.
+        var data = p.getPersistentDataContainer();
+        if (s.mode != GameMode.SPECTATOR || !data.has(modeKey, PersistentDataType.STRING)) data.set(modeKey, PersistentDataType.STRING, s.mode.name());
         p.setGameMode(GameMode.SPECTATOR);
         if (p.getGameMode() != GameMode.SPECTATOR) throw new IllegalStateException("another plugin kept them in " + p.getGameMode());
         // A scene somewhere else: in the dark, so that its land comes.
@@ -728,7 +762,7 @@ public final class Show implements Act {
         release(p, s);
         if (s.bar > 0) Screen.light(p, s);
         s.moving = true;
-        back(p, s, s.home != null ? s.home : s.safe, 10);
+        back(p, s, s.home != null ? s.home : s.safe);
         s.moving = false;
         freeze(p, false);
         showHud(p, s);
@@ -761,7 +795,7 @@ public final class Show implements Act {
         // One by one: whatever fails, they get the rest back.
         for (Runnable piece : List.<Runnable>of(
             () -> release(p, s),
-            () -> { if (shooting && !p.isDead()) back(p, s, s.safe, 10); },
+            () -> { if (shooting && !p.isDead()) back(p, s, s.safe); },
             () -> { if (s.dark || s.bar > 0) Screen.light(p, s); },
             () -> {
                 if (s.stage == Session.Stage.DUSK) return;
@@ -785,22 +819,33 @@ public final class Show implements Act {
     }
 
     /** Where they belong after the scene. If another plugin refuses, again every half second; in the end the next login does it. */
-    private void back(Player p, Session s, Location to, int tries) {
+    private void back(Player p, Session s, Location to) {
         s.lost = !p.teleport(to);
-        if (!s.lost) return;
+        if (s.lost) again(p, s, to, 10);
+    }
+
+    private void again(Player p, Session s, Location to, int tries) {
+        UUID id = p.getUniqueId();
         if (tries == 0 || !plugin.isEnabled()) {
-            plugin.getLogger().warning("Another plugin keeps " + p.getName() + " from the end of " + s.source.id + "; the next login tries again");
-            over(s);
+            returns.remove(id);
+            plugin.getLogger().warning("Another plugin keeps " + p.getName() + " from the end of their scene; the next login tries again");
+            if (s != null) over(s);
             return;
         }
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            Session now = of(p);
-            if (!p.isOnline() || p.isDead() || now != null && now != s) return;
-            back(p, s, to, tries - 1);
-            if (s.lost) return;
-            unmark(p);
-            over(s);
-        }, 10);
+        returns.put(id, new Return(s, to, plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            // Whoever died wakes up somewhere else anyway.
+            if (p.isDead() || p.teleport(to)) settled(p, s);
+            else again(p, s, to, tries - 1);
+        }, 10)));
+    }
+
+    private void settled(Player p, Session s) {
+        Return due = returns.remove(p.getUniqueId());
+        if (due != null) due.task.cancel();
+        unmark(p);
+        if (s == null) return;
+        s.lost = false;
+        over(s);
     }
 
     // ---- Pieces --------------------------------------------------------------------------------

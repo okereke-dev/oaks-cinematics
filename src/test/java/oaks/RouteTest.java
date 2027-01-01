@@ -14,8 +14,14 @@ public class RouteTest {
 
     public static void main(String[] args) {
         check(!Route.ready(0));
-        // Never faster than the scene allows, however slow that is
-        for (int tick = 0; tick < 300; tick++) check(Route.clock(10000, 18000, tick, 1) - 10000 <= 1);
+        // Never faster than the scene allows, and even at the slowest allowed there in time, with the server's hour moving on
+        for (int tick = 0; tick < 300; tick++) check(Route.clock(10000, 18000, tick, 3) - 10000 <= 3);
+        for (long begin = 10501; begin < 24500; begin += 250) {
+            double shown = Route.sceneHour(begin % 24000);
+            int tick = 0;
+            while (shown >= 0 && tick < 12000) shown = Route.clock(shown, (begin + tick) % 24000, tick++, 3);
+            check(tick < 11000);
+        }
         check(!Route.ready(99.9));
         check(Route.ready(100));
         check(Route.ready(512 * 512));
