@@ -139,6 +139,12 @@ final class Library {
                     File f = new File(from.folder, name);
                     if (f.exists()) Files.copy(f.toPath(), new File(at, name).toPath());
                 }
+                // What the file of a built-in scene leaves out comes from the jar, which knows nothing of the copy.
+                if (BUILTIN.contains(from.id)) {
+                    File f = new File(at, "scene.yml");
+                    YamlConfiguration below = builtin("scenes/" + from.id + "/scene.yml"), set = YamlConfiguration.loadConfiguration(f);
+                    if (!set.getKeys(true).containsAll(below.getKeys(true))) Scene.over(below, set).save(f);
+                }
             }
         } catch (IOException e) {
             plugin.getLogger().warning("Could not write the scene " + id + ": " + e);

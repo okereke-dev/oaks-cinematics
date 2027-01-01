@@ -191,10 +191,7 @@ final class Walk extends Take {
     private List<double[]> walkway() {
         List<double[]> marks = new ArrayList<>();
         marks.add(new double[]{start.getX(), start.getY(), start.getZ()});
-        for (String raw : s.source.points.getStringList("steps")) {
-            String[] f = raw.trim().split("\\s+");
-            if (f.length == 3) marks.add(new double[]{Double.parseDouble(f[0]), Double.parseDouble(f[1]), Double.parseDouble(f[2])});
-        }
+        marks.addAll(s.source.steps());
         // The last blocks straight towards the town: the client turns their body the way it walks, and leaves it so.
         double in = s.scene.getDouble("walk.straight", 2.6), yaw = Math.toRadians(end.getYaw());
         if (in > 0) for (double left : new double[]{in, in / 2}) {

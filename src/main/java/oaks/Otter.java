@@ -48,7 +48,9 @@ final class Otter {
         this.stops = goes - hello;
         this.comes = stops - 1.1;
         this.until = until;
-        try (var in = new BufferedReader(new InputStreamReader(Otter.class.getResourceAsStream("/otter.txt"), StandardCharsets.UTF_8))) {
+        var poses = Otter.class.getResourceAsStream("/otter.txt");
+        if (poses == null) throw new IOException("otter.txt is missing");
+        try (var in = new BufferedReader(new InputStreamReader(poses, StandardCharsets.UTF_8))) {
             for (String line; (line = in.readLine()) != null; ) {
                 String[] f = line.split(" ");
                 float[] pose = new float[7];

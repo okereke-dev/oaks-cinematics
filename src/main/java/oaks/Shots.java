@@ -44,9 +44,9 @@ final class Shots extends Take {
         for (int n = 0; n < list.size(); n++) {
             Map<?, ?> f = list.get(n);
             String name = "shot " + (n + 1);
-            double seconds = number(f.get("seconds"), 6);
-            if (seconds < 0.5) {
-                wrong.add(name + ": \"seconds\" must be at least 0.5");
+            double seconds = f.get("seconds") == null ? 6 : number(f.get("seconds"), -1);
+            if (seconds < 0.5 || seconds > 600) {
+                wrong.add(name + ": \"seconds\" must be 0.5 to 600");
                 seconds = 0.5;
             }
             List<Location> through = new ArrayList<>();
@@ -86,7 +86,8 @@ final class Shots extends Take {
 
     static double number(Object o, double otherwise) {
         try {
-            return o instanceof Number n ? n.doubleValue() : o == null ? otherwise : Double.parseDouble(o.toString());
+            double n = o == null ? otherwise : Double.parseDouble(o.toString());
+            return Double.isFinite(n) ? n : otherwise;
         } catch (NumberFormatException e) {
             return otherwise;
         }

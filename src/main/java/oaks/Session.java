@@ -39,6 +39,8 @@ final class Session {
     /** Size of the film bands on their screen; 0 = none. */
     int bar;
     boolean dark, moving, skip, fetched;
+    /** Another plugin kept them from the way back; what is saved with the player stays until they are there. */
+    boolean lost;
     /** Keeps the chat and the titles of others away until the end. */
     Veil veil;
     /** Their minimap is off until the scene ends. */

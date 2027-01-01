@@ -30,7 +30,8 @@ final class Scene {
         this.own = own;
         this.parent = parent;
         this.set = parent == null ? set : over(parent.set, set);
-        this.points = parent == null ? own : over(parent.points, own);
+        // A copy: marking places changes "own", and whoever watches the scene by then keeps theirs.
+        this.points = over(parent == null ? new YamlConfiguration() : parent.points, own);
     }
 
     /** One on top of the other. Bukkit's own defaults are not used: getDouble(key, number) never looks at them. */
@@ -91,6 +92,20 @@ final class Scene {
         return out;
     }
 
+    /** The places in between of a walk: x y z. */
+    List<double[]> steps() {
+        List<double[]> out = new ArrayList<>();
+        for (String raw : points.getStringList("steps")) {
+            String[] f = raw.trim().split("\\s+");
+            double[] at = new double[3];
+            boolean good = f.length == 3;
+            for (int i = 0; good && i < 3; i++) good = Double.isFinite(at[i] = Shots.number(f[i], Double.NaN));
+            // The others are reported by check(): fewer places than lines.
+            if (good) out.add(at);
+        }
+        return out;
+    }
+
     /** Keeps the version before in points.yml.bak. */
     void save() throws IOException {
         File file = new File(folder, "points.yml");
@@ -112,9 +127,19 @@ final class Scene {
             Location a = point("start"), b = point("lookout");
             if (a == null || b == null) wrong.add("mark \"start\" and \"lookout\"");
             else if (a.getWorld() != b.getWorld() || !Route.ready(a.distanceSquared(b))) wrong.add("\"start\" and \"lookout\" must be in the same world, " + Route.MIN + " to " + Route.MAX + " blocks apart");
+            else {
+                List<double[]> marks = new ArrayList<>(steps());
+                if (marks.size() < points.getStringList("steps").size()) wrong.add("some steps are not \"x y z\"");
+                marks.addFirst(new double[]{a.getX(), a.getY(), a.getZ()});
+                marks.add(new double[]{b.getX(), b.getY(), b.getZ()});
+                // The whole way is looked at block by block before it starts.
+                double way = 0;
+                for (int i = 1; i < marks.size(); i++) way += Route.flat(marks.get(i - 1), marks.get(i));
+                if (way < Route.MIN / 2.0 || way > Route.MAX * 2) wrong.add("the walk through its steps must be " + (int) (Route.MIN / 2.0) + " to " + (int) (Route.MAX * 2) + " blocks long on the map; it is " + Math.round(way));
+            }
             double from = set.getDouble("walk.from", 1.5), until = set.getDouble("walk.until", 10.5), rise = set.getDouble("song.rise", 16);
             ends = set.getDouble("lookout.close", 26);
-            if (!(from < until && until < rise && rise < ends)) wrong.add("the times must go up: walk.from, walk.until, song.rise, lookout.close");
+            if (!(from < until && until < rise && rise < ends && ends < 3600)) wrong.add("the times must go up: walk.from, walk.until, song.rise, lookout.close");
         } else {
             if (cameras().size() < points.getStringList("cameras").size()) wrong.add("some camera points have no loaded world or are not \"world x y z yaw pitch\"");
             List<Shots.Shot> shots = new ArrayList<>();

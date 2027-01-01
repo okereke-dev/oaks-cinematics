@@ -8,6 +8,7 @@ import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
@@ -48,8 +49,14 @@ public final class Show implements Act {
     final Library library;
     private final Commands commands;
     /** Where scenes can start at a login, by id. Read while players connect, outside the main thread. */
-    private volatile Map<String, Location> doors = Map.of();
-    private volatile String first = "";
+    private volatile Doors doors = new Doors(Map.of(), "");
+    /** What plays for whom: by the time it must stop, the scene may have another song. */
+    private final Map<UUID, String> songs = new HashMap<>();
+    private boolean loaded;
+
+    /** One value, so that a login never sees half of a change. */
+    private record Doors(Map<String, Location> at, String first) {}
+
     private BukkitTask loop;
     private boolean hudFailed;
 
@@ -66,7 +73,8 @@ public final class Show implements Act {
     }
 
     @Override public void open() {
-        load();
+        // A Cinematics from before 1.0.2 does not do it.
+        if (!loaded) load();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
@@ -82,6 +90,7 @@ public final class Show implements Act {
     @Override public void load() {
         library.load();
         doors();
+        loaded = true;
     }
 
     /** Scenes that can begin at a login, with the place. */
@@ -91,8 +100,8 @@ public final class Show implements Act {
             Scene scene = library.get(id);
             if (scene.walk() && scene.check().isEmpty()) next.put(id, scene.point("start"));
         }
-        doors = Map.copyOf(next);
-        first = library.first();
+        String first = library.first();
+        doors = new Doors(Map.copyOf(next), first);
         if (!first.isEmpty() && !next.containsKey(first)) plugin.getLogger().warning("New players see no scene: " + first + " is not ready. /cutscene check " + first);
     }
 
@@ -202,8 +211,9 @@ public final class Show implements Act {
         UUID id = e.getConnection().getProfile().getId();
         if (id == null) return;
         sent.remove(id);
-        String scene = armed.getOrDefault(id, e.isNewPlayer() ? first : "");
-        Location start = doors.get(scene);
+        Doors now = doors;
+        String scene = armed.getOrDefault(id, e.isNewPlayer() ? now.first : "");
+        Location start = now.at.get(scene);
         if (start == null) return;
         e.setSpawnLocation(start.clone());
         sent.put(id, scene);
@@ -251,7 +261,7 @@ public final class Show implements Act {
         if (stage == null || p.isDead()) return;
         Scene same = library.get(scene);
         // Before the picture of an arrival began, it starts over. Past that there is nothing left to show.
-        if (same != null && same.walk() && !stage.equals("RIDE") && !stage.equals("HOME") && doors.containsKey(scene) && p.teleport(same.point("start"))) opening(p, same);
+        if (same != null && same.walk() && !stage.equals("RIDE") && !stage.equals("HOME") && doors.at.containsKey(scene) && p.teleport(same.point("start"))) opening(p, same);
         else {
             Location to = place(back);
             if (to != null) p.teleport(to);
@@ -290,7 +300,7 @@ public final class Show implements Act {
 
     @EventHandler public void quit(PlayerQuitEvent e) {
         Player p = e.getPlayer();
-        armed.remove(p.getUniqueId());
+        songs.remove(p.getUniqueId());
         Session s = of(p);
         if (s == null) return;
         Session.Stage stage = s.stage;
@@ -304,9 +314,12 @@ public final class Show implements Act {
     private void restore(Player p) {
         String mode = p.getPersistentDataContainer().get(modeKey, PersistentDataType.STRING);
         if (mode == null) return;
-        p.getPersistentDataContainer().remove(modeKey);
-        p.setSpectatorTarget(null);
-        p.setGameMode(GameMode.valueOf(mode));
+        GameMode was = GameMode.valueOf(mode);
+        // The server refuses this to anyone who is not a spectator.
+        if (p.getGameMode() == GameMode.SPECTATOR) p.setSpectatorTarget(null);
+        if (p.getGameMode() != was) p.setGameMode(was);
+        if (p.getGameMode() == was) p.getPersistentDataContainer().remove(modeKey);
+        else plugin.getLogger().warning("Another plugin keeps " + p.getName() + " in " + p.getGameMode() + "; the next login tries again to give back " + was);
     }
 
     // ---- The scene -----------------------------------------------------------------------------
@@ -316,12 +329,19 @@ public final class Show implements Act {
         Session s = new Session(scene, home, safe);
         s.take = scene.walk() ? new Walk(this, p, s) : new Shots(this, p, s);
         sessions.put(p.getUniqueId(), s);
+        // Before the rest: should that fail, the next tick ends the scene and cleans up.
+        if (loop == null) loop = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
         s.veil = veils.remove(p.getUniqueId());
         if (s.veil == null && s.scene.getBoolean("hide-chat", true)) s.veil = new Veil(p);
         // Bars on screen already: gone at once, and back as they are by then when the veil lets them through.
-        if (s.veil != null && s.scene.getBoolean("hide-hud", true)) for (var bar : p.activeBossBars()) {
-            p.hideBossBar(bar);
-            p.showBossBar(bar);
+        if (s.veil != null && s.scene.getBoolean("hide-hud", true)) {
+            // A copy: hiding one changes the list itself.
+            List<BossBar> bars = new ArrayList<>();
+            p.activeBossBars().forEach(bars::add);
+            for (BossBar bar : bars) {
+                p.hideBossBar(bar);
+                p.showBossBar(bar);
+            }
         } else if (s.veil != null) s.veil.hud();
         mark(p, s);
         // The song of an earlier run plays on after its scene: it must not be under this one.
@@ -332,7 +352,6 @@ public final class Show implements Act {
         empty(p, s);
         s.camera = camera(p, s.take.first());
         s.take.dress();
-        if (loop == null) loop = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
         return s;
     }
 
@@ -359,6 +378,8 @@ public final class Show implements Act {
 
     /** Songs of every scene, with their category: without one, only sounds of the master category stop. */
     void quiet(Player p) {
+        String playing = songs.remove(p.getUniqueId());
+        if (playing != null) p.stopSound(playing, SoundCategory.RECORDS);
         for (String id : library.ids()) {
             String song = library.get(id).set.getString("song.sound", "");
             if (!song.isEmpty()) p.stopSound(song, SoundCategory.RECORDS);
@@ -561,7 +582,10 @@ public final class Show implements Act {
         s.time = s.from - s.scene.getDouble("song.delay", 0.1);
         s.start = System.nanoTime() - (long) (s.time * 1e9);
         String song = s.scene.getString("song.sound", "");
-        if (s.from == 0 && !song.isEmpty()) p.playSound(p, song, SoundCategory.RECORDS, (float) s.scene.getDouble("song.volume", 0.45), 1);
+        if (s.from == 0 && !song.isEmpty()) {
+            p.playSound(p, song, SoundCategory.RECORDS, (float) s.scene.getDouble("song.volume", 0.45), 1);
+            songs.put(p.getUniqueId(), song);
+        }
         s.go(Session.Stage.RIDE);
         mark(p, s);
     }
@@ -704,12 +728,12 @@ public final class Show implements Act {
         release(p, s);
         if (s.bar > 0) Screen.light(p, s);
         s.moving = true;
-        p.teleport(s.home != null ? s.home : s.safe);
+        back(p, s, s.home != null ? s.home : s.safe, 10);
         s.moving = false;
         freeze(p, false);
         showHud(p, s);
         fill(p, s);
-        unmark(p);
+        if (!s.lost) unmark(p);
         saw(p, s);
         s.go(Session.Stage.DUSK);
         over(s);
@@ -734,21 +758,46 @@ public final class Show implements Act {
         // From the moment the camera has them they may be anywhere.
         boolean shooting = s.mode != null && s.stage != Session.Stage.DUSK && (s.take.jumps() || s.stage == Session.Stage.RIDE || s.stage == Session.Stage.HOME);
         if (s.veil != null) s.veil.free();
-        release(p, s);
-        if (shooting && !p.isDead()) p.teleport(s.safe);
-        if (s.dark || s.bar > 0) Screen.light(p, s);
-        if (s.stage != Session.Stage.DUSK) {
-            p.clearTitle();
-            quiet(p);
+        // One by one: whatever fails, they get the rest back.
+        for (Runnable piece : List.<Runnable>of(
+            () -> release(p, s),
+            () -> { if (shooting && !p.isDead()) back(p, s, s.safe, 10); },
+            () -> { if (s.dark || s.bar > 0) Screen.light(p, s); },
+            () -> {
+                if (s.stage == Session.Stage.DUSK) return;
+                p.clearTitle();
+                quiet(p);
+            },
+            () -> freeze(p, false),
+            () -> showHud(p, s),
+            () -> fill(p, s),
+            p::resetPlayerTime,
+            p::resetPlayerWeather,
+            () -> { if (s.veil != null) s.veil.lift(); },
+            () -> { if (!s.lost) unmark(p); })) {
+            try {
+                piece.run();
+            } catch (RuntimeException e) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Something of " + s.source.id + " stays with " + p.getName(), e);
+            }
         }
-        freeze(p, false);
-        showHud(p, s);
-        fill(p, s);
-        p.resetPlayerTime();
-        p.resetPlayerWeather();
-        if (s.veil != null) s.veil.lift();
-        unmark(p);
         if (s.stage != Session.Stage.DUSK) over(s);
+    }
+
+    /** Where they belong after the scene. If another plugin refuses, again every half second; in the end the next login does it. */
+    private void back(Player p, Session s, Location to, int tries) {
+        s.lost = !p.teleport(to);
+        if (!s.lost) return;
+        if (tries == 0 || !plugin.isEnabled()) {
+            plugin.getLogger().warning("Another plugin keeps " + p.getName() + " from the end of " + s.source.id + "; the next login tries again");
+            return;
+        }
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            Session now = of(p);
+            if (!p.isOnline() || p.isDead() || now != null && now != s) return;
+            back(p, s, to, tries - 1);
+            if (!s.lost) unmark(p);
+        }, 10);
     }
 
     // ---- Pieces --------------------------------------------------------------------------------
@@ -778,7 +827,8 @@ public final class Show implements Act {
 
     /** Only for this player; everyone else keeps seeing them, and they go on with their lives. */
     private void hide(Player p, Session s, Entity e) {
-        if (e.equals(p) || e.equals(s.body) || e.equals(s.camera) || !s.hidden.add(e)) return;
+        // Those that only some may see, such as the body in someone else's scene: showing them again would reveal them.
+        if (e.equals(p) || !e.isVisibleByDefault() || !s.hidden.add(e)) return;
         p.hideEntity(plugin, e);
         for (Entity rider : e.getPassengers()) hide(p, s, rider);
     }
@@ -871,7 +921,7 @@ public final class Show implements Act {
             SoundCategory category = f[0].contains("music") ? SoundCategory.MUSIC : SoundCategory.AMBIENT;
             float volume = Float.parseFloat(f[1]), pitch = Float.parseFloat(f[2]);
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                if (sessions.containsKey(p.getUniqueId())) p.playSound(p, f[0], category, volume, pitch);
+                if (of(p) == s) p.playSound(p, f[0], category, volume, pitch);
             }, at);
         }
     }
@@ -886,12 +936,12 @@ public final class Show implements Act {
         if (of(e.getEntity()) != null) end(e.getEntity());
     }
 
-    /** A travel of their own ends the scene; inside the shot nothing may move them but the camera. */
+    /** A travel of their own ends the scene; inside the shot nothing may move them but the camera: whoever tries is told no. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void teleport(PlayerTeleportEvent e) {
         Session s = of(e.getPlayer());
         if (s == null || s.moving) return;
-        if (s.mode != null && s.stage != Session.Stage.DUSK && e.getCause() == PlayerTeleportEvent.TeleportCause.SPECTATE) e.setCancelled(true);
+        if (s.mode != null && s.stage != Session.Stage.DUSK) e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

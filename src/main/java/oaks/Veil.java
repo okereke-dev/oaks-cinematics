@@ -205,6 +205,8 @@ final class Veil extends ChannelDuplexHandler {
     }
 
     @Override public void handlerRemoved(ChannelHandlerContext ctx) {
+        if (times != null) drop(times.done);
+        times = null;
         bars(ctx);
         for (Held h; (h = held.poll()) != null; ) ctx.write(h.packet, h.done);
         ctx.flush();

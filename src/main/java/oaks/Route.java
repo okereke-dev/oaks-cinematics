@@ -106,7 +106,7 @@ final class Route {
         double left = ((server - shown) % 24000 + 24000) % 24000;
         if (left <= 3) return -1;
         if (left > 18000) return shown;
-        double step = Math.max(2, Math.min(fastest * ease(tick / 100.0), left * 0.02));
+        double step = Math.max(Math.min(2, fastest), Math.min(fastest * ease(tick / 100.0), left * 0.02));
         return (shown + Math.min(step, left)) % 24000;
     }
 
@@ -342,7 +342,7 @@ final class Route {
         return (float) Math.toDegrees(Math.atan2(-dx, dz));
     }
 
-    private static double flat(double[] p, double[] q) {
+    static double flat(double[] p, double[] q) {
         return Math.hypot(p[0] - q[0], p[2] - q[2]);
     }
 }

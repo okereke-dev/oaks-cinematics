@@ -7,6 +7,7 @@ import org.bukkit.event.Listener;
 
 /** What Cinematics needs from the scenes' code, so that a newer one can take its place. */
 public interface Act extends Listener {
+    /** Listens from here on. After load(). */
     void open();
 
     /** Scenes and settings again, with the same code. Scenes that are running go on as they were. */

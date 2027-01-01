@@ -46,7 +46,7 @@ hide-hud: true
 hide-chat: true
 shut-menus: true
 lock-view: true
-# Film bands above and below.
+# Film bands above and below. Without them the picture cuts to and from black instead of fading.
 bars: true
 
 wake:

@@ -59,10 +59,23 @@ public final class Cinematics extends JavaPlugin {
                 }
             } catch (IOException | ReflectiveOperationException | RuntimeException | LinkageError e) {
                 getLogger().log(java.util.logging.Level.WARNING, "update.jar does not load; the code in use stays.", e);
-                if (act != null) return;
+                if (act != null) {
+                    // Their scenes are read again all the same.
+                    act.load();
+                    return;
+                }
             }
         }
         if (next == null) next = new Show(this);
+        // Whatever can fail comes first: until the new code has read its scenes, the old one goes on.
+        try {
+            next.load();
+        } catch (RuntimeException | LinkageError e) {
+            if (act == null) throw e;
+            getLogger().log(java.util.logging.Level.WARNING, "The new code does not start; the code in use stays.", e);
+            act.load();
+            return;
+        }
         if (act != null) act.close();
         from = stamp;
         act = next;

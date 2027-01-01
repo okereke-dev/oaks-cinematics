@@ -14,6 +14,8 @@ public class RouteTest {
 
     public static void main(String[] args) {
         check(!Route.ready(0));
+        // Never faster than the scene allows, however slow that is
+        for (int tick = 0; tick < 300; tick++) check(Route.clock(10000, 18000, tick, 1) - 10000 <= 1);
         check(!Route.ready(99.9));
         check(Route.ready(100));
         check(Route.ready(512 * 512));
