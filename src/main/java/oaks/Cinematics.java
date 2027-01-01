@@ -75,11 +75,16 @@ public final class Cinematics extends JavaPlugin {
         try {
             next.load();
         } catch (RuntimeException | LinkageError e) {
-            if (act == null) throw e;
+            if (act == null && next instanceof Show) throw e;
             refused = "The new code does not start; the code in use stays. The log says why.";
             getLogger().log(java.util.logging.Level.WARNING, refused, e);
-            act.load();
-            return;
+            if (act != null) {
+                act.load();
+                return;
+            }
+            // While the server starts there is none in use: the one this plugin came with.
+            next = new Show(this);
+            next.load();
         }
         if (act != null) try {
             act.close();

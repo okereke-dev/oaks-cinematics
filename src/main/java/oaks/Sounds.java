@@ -32,6 +32,16 @@ final class Sounds {
         }
     }
 
+    /** "sound volume pitch", and then a time if "time" says how it is written. */
+    static void lines(List<String> lines, String where, int fields, String time, List<String> wrong) {
+        for (String raw : lines) {
+            String[] f = raw.trim().split("\\s+");
+            if (f.length < fields || f.length > 4 || Double.isNaN(Shots.number(f[1], Double.NaN)) || Double.isNaN(Shots.number(f[2], Double.NaN)) || f.length == 4 && !f[3].matches(time)) {
+                wrong.add(where + ": \"" + raw + "\" is not a sound, volume, pitch and time");
+            } else check(f[0], where, wrong);
+        }
+    }
+
     static void check(String name, String where, List<String> wrong) {
         NamespacedKey key = NamespacedKey.fromString(name);
         Set<String> pack = ours;

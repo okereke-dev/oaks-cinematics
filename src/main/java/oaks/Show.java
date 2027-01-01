@@ -54,6 +54,8 @@ public final class Show implements Act {
     private final Map<UUID, String> songs = new HashMap<>();
     /** Whom another plugin kept from the end of their scene: tried again until it works, they leave, or it is given up. */
     private final Map<UUID, Return> returns = new HashMap<>();
+    /** Whose place to return to is in a world that is not loaded. */
+    private final java.util.Set<UUID> unplaced = new java.util.HashSet<>();
     /** The stage noted for those the next code takes over in the middle of that. */
     private static final String RETURN = "RETURN";
     private boolean loaded;
@@ -95,7 +97,10 @@ public final class Show implements Act {
     @Override public void close() {
         for (UUID id : List.copyOf(sessions.keySet())) {
             Player p = plugin.getServer().getPlayer(id);
-            if (p != null) end(p);
+            if (p == null) continue;
+            if (plugin.isEnabled()) end(p);
+            // The server stops, and their quit comes after this: noted, so that the next login goes on from here.
+            else interrupt(p);
         }
         // Nothing of this code may move them from here on: the next one goes on with it.
         returns.forEach((id, r) -> {
@@ -296,7 +301,10 @@ public final class Show implements Act {
         }
         // Without its world the place stays noted for another login.
         Location to = place(back);
-        if (to == null) return;
+        if (to == null) {
+            unplaced.add(id);
+            return;
+        }
         if (p.teleport(to)) unmark(p);
         else again(p, null, to, 10);
     }
@@ -334,17 +342,21 @@ public final class Show implements Act {
     @EventHandler public void quit(PlayerQuitEvent e) {
         Player p = e.getPlayer();
         songs.remove(p.getUniqueId());
-        Session s = of(p);
-        if (s != null) {
-            Session.Stage stage = s.stage;
-            // Whatever was to follow needs them here.
-            s.after = null;
-            end(p);
-            if (stage != Session.Stage.DUSK) mark(p, s);
-        }
+        if (of(p) != null) interrupt(p);
+        unplaced.remove(p.getUniqueId());
         // What is noted with them stays, for the next login.
         Return due = returns.remove(p.getUniqueId());
         if (due != null) due.task.cancel();
+    }
+
+    /** They leave in the middle of it. */
+    private void interrupt(Player p) {
+        Session s = of(p);
+        Session.Stage stage = s.stage;
+        // Whatever was to follow needs them here.
+        s.after = null;
+        end(p);
+        if (stage != Session.Stage.DUSK) mark(p, s);
     }
 
     /** Survival back after a crash in the middle of the lookout shot. */
@@ -366,6 +378,7 @@ public final class Show implements Act {
         Session s = new Session(scene, home, safe);
         s.take = scene.walk() ? new Walk(this, p, s) : new Shots(this, p, s);
         sessions.put(p.getUniqueId(), s);
+        unplaced.remove(p.getUniqueId());
         // Before the rest: should that fail, the next tick ends the scene and cleans up.
         if (loop == null) loop = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
         s.veil = veils.remove(p.getUniqueId());
@@ -701,7 +714,8 @@ public final class Show implements Act {
     /** All black: from the lookout to the place where they will stand. */
     private void leave(Player p, Session s) {
         if (s.veil != null) s.veil.during("black");
-        if (s.skip) p.clearTitle();
+        // An empty one of the scene: the veil lets nothing else clear it.
+        if (s.skip) Screen.show(p, s, Screen.NOTHING, Screen.NOTHING, 0, 0, 0);
         s.dark = false;
         Screen.veiled(p, s, 1);
         unshell(p, s);
@@ -848,6 +862,7 @@ public final class Show implements Act {
     private void moved(Player p) {
         Return due = returns.get(p.getUniqueId());
         if (due != null) settled(p, due.of);
+        else if (unplaced.remove(p.getUniqueId())) unmark(p);
     }
 
     private void settled(Player p, Session s) {
